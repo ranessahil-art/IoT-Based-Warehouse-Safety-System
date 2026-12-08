@@ -1,0 +1,929 @@
+[
+  {
+    "id": "wh_tab",
+    "type": "tab",
+    "label": "Warehouse Safety Monitoring",
+    "disabled": false,
+    "info": ""
+  },
+  {
+    "id": "mqtt_broker",
+    "type": "mqtt-broker",
+    "name": "Local Mosquitto",
+    "broker": "localhost",
+    "port": "1883",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthRetain": "false",
+    "birthPayload": "",
+    "birthMsg": {},
+    "closeTopic": "",
+    "closeQos": "0",
+    "closeRetain": "false",
+    "closePayload": "",
+    "closeMsg": {},
+    "willTopic": "",
+    "willQos": "0",
+    "willRetain": "false",
+    "willPayload": "",
+    "willMsg": {},
+    "userProps": "",
+    "sessionExpiry": ""
+  },
+  {
+    "id": "pg_config",
+    "type": "postgreSQLConfig",
+    "name": "PostgreSQL (iot)",
+    "host": "localhost",
+    "hostFieldType": "str",
+    "port": "5432",
+    "portFieldType": "num",
+    "database": "iot",
+    "databaseFieldType": "str",
+    "ssl": "false",
+    "sslFieldType": "bool",
+    "applicationName": "",
+    "applicationNameType": "str",
+    "max": "10",
+    "maxFieldType": "num",
+    "idle": "1000",
+    "idleFieldType": "num",
+    "connectionTimeout": "10000",
+    "connectionTimeoutFieldType": "num",
+    "user": "",
+    "userFieldType": "env",
+    "userEnv": "PG_USER",
+    "password": "",
+    "passwordFieldType": "env",
+    "passwordEnv": "PG_PASSWORD"
+  },
+  {
+    "id": "ui_base",
+    "type": "ui-base",
+    "name": "IoT Dashboards",
+    "path": "/dashboard",
+    "appIcon": "",
+    "includeClientData": true,
+    "acceptsClientConfig": [
+      "ui-notification",
+      "ui-control"
+    ],
+    "showPathInSidebar": false,
+    "headerContent": "page",
+    "navigationStyle": "default",
+    "titleBarStyle": "default",
+    "showReconnectNotification": true,
+    "notificationDisplayTime": 1,
+    "showDisconnectNotification": true,
+    "allowInstall": false
+  },
+  {
+    "id": "ui_theme",
+    "type": "ui-theme",
+    "name": "Default Theme",
+    "colors": {
+      "surface": "#0094ce",
+      "primary": "#0094ce",
+      "bgPage": "#eeeeee",
+      "groupBg": "#ffffff",
+      "groupOutline": "#cccccc"
+    },
+    "sizes": {
+      "pagePadding": "12px",
+      "groupGap": "12px",
+      "groupBorderRadius": "4px",
+      "widgetGap": "12px"
+    }
+  },
+  {
+    "id": "pg_wh",
+    "type": "ui-page",
+    "name": "Warehouse Safety",
+    "ui": "ui_base",
+    "path": "/warehouse",
+    "icon": "warehouse",
+    "layout": "grid",
+    "theme": "ui_theme",
+    "breakpoints": [
+      {
+        "name": "Default",
+        "px": "0",
+        "cols": "3"
+      },
+      {
+        "name": "Tablet",
+        "px": "576",
+        "cols": "6"
+      },
+      {
+        "name": "Small Desktop",
+        "px": "768",
+        "cols": "9"
+      },
+      {
+        "name": "Desktop",
+        "px": "1024",
+        "cols": "12"
+      }
+    ],
+    "order": 1,
+    "className": "",
+    "visible": "true",
+    "disabled": "false"
+  },
+  {
+    "id": "g_cond",
+    "type": "ui-group",
+    "name": "Live Conditions",
+    "page": "pg_wh",
+    "width": "6",
+    "height": "1",
+    "order": 1,
+    "showTitle": true,
+    "className": "",
+    "visible": "true",
+    "disabled": "false",
+    "groupType": "default"
+  },
+  {
+    "id": "g_ctrl",
+    "type": "ui-group",
+    "name": "Ventilation Control",
+    "page": "pg_wh",
+    "width": "6",
+    "height": "1",
+    "order": 2,
+    "showTitle": true,
+    "className": "",
+    "visible": "true",
+    "disabled": "false",
+    "groupType": "default"
+  },
+  {
+    "id": "g_trend",
+    "type": "ui-group",
+    "name": "Trends (last 2 hours)",
+    "page": "pg_wh",
+    "width": "12",
+    "height": "1",
+    "order": 3,
+    "showTitle": true,
+    "className": "",
+    "visible": "true",
+    "disabled": "false",
+    "groupType": "default"
+  },
+  {
+    "id": "in_tel",
+    "type": "mqtt in",
+    "z": "wh_tab",
+    "name": "warehouse/+/telemetry",
+    "topic": "warehouse/+/telemetry",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "mqtt_broker",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 150,
+    "y": 80,
+    "wires": [
+      [
+        "fn_split"
+      ]
+    ]
+  },
+  {
+    "id": "fn_split",
+    "type": "function",
+    "z": "wh_tab",
+    "name": "Split telemetry",
+    "func": "const t = msg.payload;\nif (!t || typeof t !== 'object') { return null; }\n\nconst dev = msg.topic.split('/')[1];\nconst now = Date.now();\nconst hasT = (t.temp_c !== null && t.temp_c !== undefined);\nconst hasH = (t.humidity !== null && t.humidity !== undefined);\n\n// 1) row for PostgreSQL (parameterised)\nconst db = {\n    query: 'INSERT INTO warehouse_readings (device_id, temp_c, humidity, air_raw, door_open, motion, fan, alarm) ' +\n           'VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',\n    params: [dev, hasT ? t.temp_c : null, hasH ? t.humidity : null, t.air_raw, !!t.door_open, !!t.motion, !!t.fan, !!t.alarm]\n};\n\n// text helpers\nconst doorText   = t.door_open ? ('OPEN (' + (t.door_open_sec || 0) + ' s)') : 'Closed';\nconst motionText = t.motion ? 'Motion detected' : 'No motion';\nconst why = [];\nif (t.alarm_temp) why.push('TEMPERATURE');\nif (t.alarm_hum)  why.push('HUMIDITY');\nif (t.alarm_air)  why.push('AIR QUALITY');\nconst alarmText  = t.alarm ? ('ALARM: ' + why.join(', ')) : 'Normal';\nconst fanText    = t.fan ? 'ON' : 'OFF';\n\n// switch follows the REAL fan state, but only when it changes (avoids flicker)\nconst lastFan = context.get('lastFan');\nconst fanSwitch = (lastFan !== !!t.fan) ? { payload: !!t.fan } : null;\ncontext.set('lastFan', !!t.fan);\n\nreturn [\n    db,                                                     // 1  PostgreSQL\n    hasT ? { payload: t.temp_c } : null,                    // 2  temperature gauge\n    hasH ? { payload: t.humidity } : null,                  // 3  humidity gauge\n    { payload: t.air_raw },                                 // 4  air gauge\n    { payload: doorText },                                  // 5  door text\n    { payload: motionText },                                // 6  motion text\n    { payload: alarmText },                                 // 7  alarm text\n    { payload: fanText },                                   // 8  fan state text\n    fanSwitch,                                              // 9  fan switch (real state)\n    hasT ? { x: now, y: t.temp_c, topic: 'Temperature C' } : null,   // 10 temp/hum chart\n    hasH ? { x: now, y: t.humidity, topic: 'Humidity %' } : null,    // 11 temp/hum chart\n    { x: now, y: t.air_raw, topic: 'Air (raw)' },           // 12 air chart\n    { payload: t, device: dev }                             // 13 alert rules\n];",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 400,
+    "y": 80,
+    "wires": [
+      [
+        "pg_ins"
+      ],
+      [
+        "ui_t"
+      ],
+      [
+        "ui_h"
+      ],
+      [
+        "ui_a"
+      ],
+      [
+        "ui_door"
+      ],
+      [
+        "ui_motion"
+      ],
+      [
+        "ui_alarm"
+      ],
+      [
+        "ui_fanstate"
+      ],
+      [
+        "ui_fan"
+      ],
+      [
+        "ui_ch_th"
+      ],
+      [
+        "ui_ch_th"
+      ],
+      [
+        "ui_ch_air"
+      ],
+      [
+        "fn_alert"
+      ]
+    ]
+  },
+  {
+    "id": "pg_ins",
+    "type": "postgresql",
+    "z": "wh_tab",
+    "name": "Insert reading",
+    "query": "",
+    "postgreSQLConfig": "pg_config",
+    "split": false,
+    "rowsPerMsg": 1,
+    "x": 700,
+    "y": 40,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "ui_t",
+    "type": "ui-gauge",
+    "z": "wh_tab",
+    "name": "Temperature",
+    "group": "g_cond",
+    "order": 1,
+    "value": "payload",
+    "valueType": "msg",
+    "width": 3,
+    "height": 3,
+    "gtype": "gauge-half",
+    "gstyle": "needle",
+    "title": "Temperature",
+    "alwaysShowTitle": false,
+    "floatingTitlePosition": "top-left",
+    "units": "\u00b0C",
+    "icon": "",
+    "prefix": "",
+    "suffix": "",
+    "segments": [
+      {
+        "from": 0,
+        "color": "#5cd65c"
+      },
+      {
+        "from": 35,
+        "color": "#ca3838"
+      }
+    ],
+    "min": 0,
+    "max": 60,
+    "sizeThickness": 16,
+    "sizeGap": 4,
+    "sizeKeyThickness": 8,
+    "styleRounded": true,
+    "styleGlow": false,
+    "className": "",
+    "x": 700,
+    "y": 90,
+    "wires": []
+  },
+  {
+    "id": "ui_h",
+    "type": "ui-gauge",
+    "z": "wh_tab",
+    "name": "Humidity",
+    "group": "g_cond",
+    "order": 2,
+    "value": "payload",
+    "valueType": "msg",
+    "width": 3,
+    "height": 3,
+    "gtype": "gauge-half",
+    "gstyle": "needle",
+    "title": "Humidity",
+    "alwaysShowTitle": false,
+    "floatingTitlePosition": "top-left",
+    "units": "%",
+    "icon": "",
+    "prefix": "",
+    "suffix": "",
+    "segments": [
+      {
+        "from": 0,
+        "color": "#5cd65c"
+      },
+      {
+        "from": 80,
+        "color": "#ca3838"
+      }
+    ],
+    "min": 0,
+    "max": 100,
+    "sizeThickness": 16,
+    "sizeGap": 4,
+    "sizeKeyThickness": 8,
+    "styleRounded": true,
+    "styleGlow": false,
+    "className": "",
+    "x": 700,
+    "y": 140,
+    "wires": []
+  },
+  {
+    "id": "ui_a",
+    "type": "ui-gauge",
+    "z": "wh_tab",
+    "name": "Air quality (raw)",
+    "group": "g_cond",
+    "order": 3,
+    "value": "payload",
+    "valueType": "msg",
+    "width": 3,
+    "height": 3,
+    "gtype": "gauge-half",
+    "gstyle": "needle",
+    "title": "Air quality (raw)",
+    "alwaysShowTitle": false,
+    "floatingTitlePosition": "top-left",
+    "units": "",
+    "icon": "",
+    "prefix": "",
+    "suffix": "",
+    "segments": [
+      {
+        "from": 0,
+        "color": "#5cd65c"
+      },
+      {
+        "from": 2200,
+        "color": "#ca3838"
+      }
+    ],
+    "min": 0,
+    "max": 4095,
+    "sizeThickness": 16,
+    "sizeGap": 4,
+    "sizeKeyThickness": 8,
+    "styleRounded": true,
+    "styleGlow": false,
+    "className": "",
+    "x": 700,
+    "y": 190,
+    "wires": []
+  },
+  {
+    "id": "ui_door",
+    "type": "ui-text",
+    "z": "wh_tab",
+    "group": "g_cond",
+    "order": 4,
+    "width": 0,
+    "height": 0,
+    "name": "Door",
+    "label": "Door",
+    "format": "{{msg.payload}}",
+    "layout": "row-spread",
+    "style": false,
+    "font": "",
+    "fontSize": 16,
+    "color": "#717171",
+    "wrapText": false,
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 700,
+    "y": 240,
+    "wires": []
+  },
+  {
+    "id": "ui_motion",
+    "type": "ui-text",
+    "z": "wh_tab",
+    "group": "g_cond",
+    "order": 5,
+    "width": 0,
+    "height": 0,
+    "name": "Motion",
+    "label": "Motion",
+    "format": "{{msg.payload}}",
+    "layout": "row-spread",
+    "style": false,
+    "font": "",
+    "fontSize": 16,
+    "color": "#717171",
+    "wrapText": false,
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 700,
+    "y": 290,
+    "wires": []
+  },
+  {
+    "id": "ui_alarm",
+    "type": "ui-text",
+    "z": "wh_tab",
+    "group": "g_cond",
+    "order": 6,
+    "width": 0,
+    "height": 0,
+    "name": "Safety status",
+    "label": "Safety status",
+    "format": "{{msg.payload}}",
+    "layout": "row-spread",
+    "style": false,
+    "font": "",
+    "fontSize": 16,
+    "color": "#717171",
+    "wrapText": false,
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 700,
+    "y": 340,
+    "wires": []
+  },
+  {
+    "id": "ui_fanstate",
+    "type": "ui-text",
+    "z": "wh_tab",
+    "group": "g_ctrl",
+    "order": 2,
+    "width": 0,
+    "height": 0,
+    "name": "Fan (confirmed by device)",
+    "label": "Fan (confirmed by device)",
+    "format": "{{msg.payload}}",
+    "layout": "row-spread",
+    "style": false,
+    "font": "",
+    "fontSize": 16,
+    "color": "#717171",
+    "wrapText": false,
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 700,
+    "y": 390,
+    "wires": []
+  },
+  {
+    "id": "ui_fan",
+    "type": "ui-switch",
+    "z": "wh_tab",
+    "name": "Exhaust fan",
+    "label": "Exhaust fan (ON / OFF)",
+    "group": "g_ctrl",
+    "order": 1,
+    "width": 0,
+    "height": 0,
+    "passthru": false,
+    "decouple": "false",
+    "topic": "topic",
+    "topicType": "msg",
+    "style": "",
+    "className": "",
+    "layout": "row-spread",
+    "clickableArea": "switch",
+    "onvalue": "true",
+    "onvalueType": "bool",
+    "onicon": "",
+    "oncolor": "",
+    "offvalue": "false",
+    "offvalueType": "bool",
+    "officon": "",
+    "offcolor": "",
+    "x": 700,
+    "y": 440,
+    "wires": [
+      [
+        "fn_cmd"
+      ]
+    ]
+  },
+  {
+    "id": "fn_cmd",
+    "type": "function",
+    "z": "wh_tab",
+    "name": "true/false -> ON/OFF",
+    "func": "return { payload: msg.payload ? 'ON' : 'OFF' };",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 950,
+    "y": 440,
+    "wires": [
+      [
+        "out_cmd"
+      ]
+    ]
+  },
+  {
+    "id": "out_cmd",
+    "type": "mqtt out",
+    "z": "wh_tab",
+    "name": "warehouse/wh01/cmd/fan",
+    "topic": "warehouse/wh01/cmd/fan",
+    "qos": "1",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "mqtt_broker",
+    "x": 1200,
+    "y": 440,
+    "wires": []
+  },
+  {
+    "id": "ui_ch_th",
+    "type": "ui-chart",
+    "z": "wh_tab",
+    "group": "g_trend",
+    "name": "Temperature and humidity",
+    "label": "Temperature and humidity",
+    "order": 1,
+    "chartType": "line",
+    "category": "topic",
+    "categoryType": "msg",
+    "xAxisLabel": "",
+    "xAxisProperty": "x",
+    "xAxisPropertyType": "property",
+    "xAxisType": "time",
+    "xAxisFormat": "",
+    "xAxisFormatType": "auto",
+    "xmin": "",
+    "xmax": "",
+    "yAxisLabel": "\u00b0C / %",
+    "yAxisProperty": "y",
+    "yAxisPropertyType": "property",
+    "ymin": "",
+    "ymax": "",
+    "bins": 10,
+    "action": "append",
+    "stackSeries": false,
+    "pointShape": "circle",
+    "pointRadius": 2,
+    "showLegend": true,
+    "removeOlder": "2",
+    "removeOlderUnit": "3600",
+    "removeOlderPoints": "",
+    "colors": [
+      "#0095ff",
+      "#ff7f0e",
+      "#2ca02c"
+    ],
+    "textColor": [
+      "#666666"
+    ],
+    "textColorDefault": true,
+    "gridColor": [
+      "#e5e5e5"
+    ],
+    "gridColorDefault": true,
+    "width": 6,
+    "height": 5,
+    "className": "",
+    "interpolation": "linear",
+    "x": 700,
+    "y": 500,
+    "wires": []
+  },
+  {
+    "id": "ui_ch_air",
+    "type": "ui-chart",
+    "z": "wh_tab",
+    "group": "g_trend",
+    "name": "Air quality (raw ADC)",
+    "label": "Air quality (raw ADC)",
+    "order": 2,
+    "chartType": "line",
+    "category": "topic",
+    "categoryType": "msg",
+    "xAxisLabel": "",
+    "xAxisProperty": "x",
+    "xAxisPropertyType": "property",
+    "xAxisType": "time",
+    "xAxisFormat": "",
+    "xAxisFormatType": "auto",
+    "xmin": "",
+    "xmax": "",
+    "yAxisLabel": "raw",
+    "yAxisProperty": "y",
+    "yAxisPropertyType": "property",
+    "ymin": "",
+    "ymax": "",
+    "bins": 10,
+    "action": "append",
+    "stackSeries": false,
+    "pointShape": "circle",
+    "pointRadius": 2,
+    "showLegend": true,
+    "removeOlder": "2",
+    "removeOlderUnit": "3600",
+    "removeOlderPoints": "",
+    "colors": [
+      "#0095ff",
+      "#ff7f0e",
+      "#2ca02c"
+    ],
+    "textColor": [
+      "#666666"
+    ],
+    "textColorDefault": true,
+    "gridColor": [
+      "#e5e5e5"
+    ],
+    "gridColorDefault": true,
+    "width": 6,
+    "height": 5,
+    "className": "",
+    "interpolation": "linear",
+    "x": 700,
+    "y": 550,
+    "wires": []
+  },
+  {
+    "id": "fn_alert",
+    "type": "function",
+    "z": "wh_tab",
+    "name": "Alert rules (10 min cooldown)",
+    "func": "const t = msg.payload;\nconst dev = msg.device;\nconst rules = [];\n\nif (t.alarm_temp) rules.push(['TEMP_HIGH', 'High temperature: ' + t.temp_c + ' C. Fan and buzzer switched on.']);\nif (t.alarm_hum)  rules.push(['HUMIDITY_HIGH', 'High humidity: ' + t.humidity + ' %. Fan and buzzer switched on.']);\nif (t.alarm_air)  rules.push(['AIR_QUALITY', 'Poor air quality (raw ' + t.air_raw + '). Fan and buzzer switched on.']);\nif (t.door_open && (t.door_open_sec || 0) >= 30)\n                  rules.push(['DOOR_OPEN_LONG', 'Door has been open for ' + t.door_open_sec + ' seconds.']);\n\nconst last = context.get('last') || {};\nconst now = Date.now();\nconst COOLDOWN_MS = 10 * 60 * 1000;\nconst mails = [], logs = [];\n\nfor (const [type, textMsg] of rules) {\n    if (now - (last[type] || 0) < COOLDOWN_MS) continue;     // do not spam\n    last[type] = now;\n    mails.push({\n        to: env.get('ALERT_EMAIL_TO') || 'you@example.com',\n        topic: '[Warehouse ' + dev + '] ' + type,\n        payload: textMsg + '\\nTime: ' + new Date().toISOString()\n    });\n    logs.push({\n        query: 'INSERT INTO warehouse_alerts (device_id, alert_type, message) VALUES ($1,$2,$3)',\n        params: [dev, type, textMsg]\n    });\n}\ncontext.set('last', last);\nreturn [mails.length ? mails : null, logs.length ? logs : null];",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 700,
+    "y": 620,
+    "wires": [
+      [
+        "mail_out"
+      ],
+      [
+        "pg_alert"
+      ]
+    ]
+  },
+  {
+    "id": "mail_out",
+    "type": "e-mail",
+    "z": "wh_tab",
+    "server": "smtp.gmail.com",
+    "port": "465",
+    "authtype": "BASIC",
+    "saslformat": true,
+    "token": "oauth2Response.access_token",
+    "secure": true,
+    "tls": true,
+    "name": "",
+    "dname": "Send alert email",
+    "x": 960,
+    "y": 600,
+    "wires": []
+  },
+  {
+    "id": "pg_alert",
+    "type": "postgresql",
+    "z": "wh_tab",
+    "name": "Log alert",
+    "query": "",
+    "postgreSQLConfig": "pg_config",
+    "split": false,
+    "rowsPerMsg": 1,
+    "x": 960,
+    "y": 650,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "in_ack",
+    "type": "mqtt in",
+    "z": "wh_tab",
+    "name": "warehouse/+/ack",
+    "topic": "warehouse/+/ack",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "mqtt_broker",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 150,
+    "y": 740,
+    "wires": [
+      [
+        "fn_ack"
+      ]
+    ]
+  },
+  {
+    "id": "fn_ack",
+    "type": "function",
+    "z": "wh_tab",
+    "name": "Ack to message",
+    "func": "const a = msg.payload;\nif (!a || !a.fan) return null;\nlet m = 'Fan is ' + a.fan + ' (confirmed by device)';\nif (a.locked_by_alarm) m += ' - kept ON by safety alarm';\nreturn { payload: m };",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 400,
+    "y": 740,
+    "wires": [
+      [
+        "ui_toast"
+      ]
+    ]
+  },
+  {
+    "id": "ui_toast",
+    "type": "ui-notification",
+    "z": "wh_tab",
+    "ui": "ui_base",
+    "position": "top right",
+    "colorDefault": true,
+    "color": null,
+    "displayTime": "3",
+    "showCountdown": true,
+    "allowDismiss": true,
+    "dismissText": "Close",
+    "allowConfirm": false,
+    "confirmText": "Confirm",
+    "showInput": false,
+    "inputType": "text",
+    "inputLabel": "",
+    "raw": false,
+    "className": "",
+    "name": "Command feedback",
+    "x": 650,
+    "y": 740,
+    "wires": []
+  },
+  {
+    "id": "in_stat",
+    "type": "mqtt in",
+    "z": "wh_tab",
+    "name": "warehouse/+/status",
+    "topic": "warehouse/+/status",
+    "qos": "1",
+    "datatype": "utf8",
+    "broker": "mqtt_broker",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 150,
+    "y": 810,
+    "wires": [
+      [
+        "ui_dev"
+      ]
+    ]
+  },
+  {
+    "id": "ui_dev",
+    "type": "ui-text",
+    "z": "wh_tab",
+    "group": "g_ctrl",
+    "order": 3,
+    "width": 0,
+    "height": 0,
+    "name": "Device status",
+    "label": "Device status",
+    "format": "{{msg.payload}}",
+    "layout": "row-spread",
+    "style": false,
+    "font": "",
+    "fontSize": 16,
+    "color": "#717171",
+    "wrapText": false,
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 450,
+    "y": 810,
+    "wires": []
+  },
+  {
+    "id": "inj_hist",
+    "type": "inject",
+    "z": "wh_tab",
+    "name": "on deploy",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "4",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 150,
+    "y": 880,
+    "wires": [
+      [
+        "pg_hist"
+      ]
+    ]
+  },
+  {
+    "id": "pg_hist",
+    "type": "postgresql",
+    "z": "wh_tab",
+    "name": "Last 2 hours",
+    "query": "SELECT (extract(epoch from ts) * 1000) AS x, temp_c, humidity, air_raw FROM warehouse_readings WHERE device_id = 'wh01' AND ts > now() - interval '2 hours' ORDER BY ts;",
+    "postgreSQLConfig": "pg_config",
+    "split": false,
+    "rowsPerMsg": 1,
+    "x": 400,
+    "y": 880,
+    "wires": [
+      [
+        "fn_hist"
+      ]
+    ]
+  },
+  {
+    "id": "fn_hist",
+    "type": "function",
+    "z": "wh_tab",
+    "name": "Rows to chart points",
+    "func": "const rows = msg.payload || [];\nconst th = [{ payload: [] }];              // [] clears the chart first\nconst air = [{ payload: [] }];\nfor (const r of rows) {\n    const x = Math.round(parseFloat(r.x));\n    if (r.temp_c !== null)   th.push({ x: x, y: parseFloat(r.temp_c), topic: 'Temperature C' });\n    if (r.humidity !== null) th.push({ x: x, y: parseFloat(r.humidity), topic: 'Humidity %' });\n    air.push({ x: x, y: Number(r.air_raw), topic: 'Air (raw)' });\n}\nreturn [th, air];",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 650,
+    "y": 880,
+    "wires": [
+      [
+        "ui_ch_th"
+      ],
+      [
+        "ui_ch_air"
+      ]
+    ]
+  },
+  {
+    "id": "err_catch",
+    "type": "catch",
+    "z": "wh_tab",
+    "name": "",
+    "scope": null,
+    "uncaught": false,
+    "x": 150,
+    "y": 960,
+    "wires": [
+      [
+        "err_dbg"
+      ]
+    ]
+  },
+  {
+    "id": "err_dbg",
+    "type": "debug",
+    "z": "wh_tab",
+    "name": "errors",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 350,
+    "y": 960,
+    "wires": []
+  }
+]
